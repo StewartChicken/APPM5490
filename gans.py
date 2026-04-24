@@ -1,9 +1,10 @@
 
 import numpy as np
 import shlex
-from gaussian2d import Gaussian2D # For generator and true dist
-from svm2d import LinearSVM2D   # For discriminator
+from gaussian2d import Gaussian2D
+from svm2d import LinearSVM2D
 from visualizer import Visualizer
+
 
 # CLI input
 def parse_user_input(user_input):
@@ -21,6 +22,7 @@ def parse_user_input(user_input):
     
     return cmd, data
 
+# Create sample data
 def make_binary_dataset(true_dist, generator, n):
     X_a = true_dist.sample(n)
     X_b = generator.sample(n)
@@ -33,26 +35,66 @@ def make_binary_dataset(true_dist, generator, n):
 
     return X, y
 
+# Returns a new Generator mean after one full round of the game
+def update_generator_mean():
+    
+    # Samples for Discriminator update
+    T_samples = np.vstack([np.atleast_2d(T.sample(svm_samples))])
+    G_samples = np.vstack([np.atleast_2d(G.sample(svm_samples))])
+
+    X = np.vstack([T_samples, G_samples])
+    y = np.hstack([
+        np.ones(T_samples.shape[0]), # +1 for true samples
+        -np.ones(G_samples.shape[0]) # -1 for generated samples
+    ])
+
+    # Discriminator update 
+    svm.fit(X, y)
+
+    probe_samples = G.sample(gen_samples)
+    prediction = svm.predict(probe_samples)
+
+    # Samples that fooled the Discriminator
+    accepted_samples = probe_samples[prediction == 1]
+
+    if len(accepted_samples) > 0:
+        centroid = accepted_samples.mean(axis=0)
+    else:
+        centroid = None
+
+    # Update Generator mean
+    if centroid is not None:
+        return np.round(0.5 * (np.asarray(G_mean) + centroid), 2).tolist()
+    else:
+        return np.round(G_mean, 2).tolist()
+
+T_mean = [-5, -5] # True distribution mean
+G_mean = [5, 5] # Generator initial mean
+cov = [[10, 0], [0, 10]] # Both distributions share the same covariance
+
+T = Gaussian2D(mean=T_mean, cov=cov) # True dist
+G = Gaussian2D(mean=G_mean, cov=cov) # Generated dist
+svm = LinearSVM2D() # Discriminator
+visual = Visualizer()
+
+svm_samples = 20 # Number of samples the discriminator uses to fit
+gen_samples = 20 # Number of samples the generator uses to update its mean
+
+# To track the movement of the generator
+G_mean_history = [G_mean]
 
 def main():
-
-    # Parameters
-    T_mean = [-5, -5] # True dist. mean
-    G_mean = [5, 5] # Generator mean
-    cov = [[10, 0], [0, 10]] # Shared covariance
-
-    T = Gaussian2D(mean=T_mean, cov=cov) # True distribution
-    G = Gaussian2D(mean=G_mean, cov=cov) # Generator
-    svm = LinearSVM2D() # Discriminator
-    visual = Visualizer()
-
-    T_samples = np.empty((0, 2)) # True data
-    G_samples = np.empty((0, 2)) # Generated data
 
     # CLI User Prompts
     print("=== GANs CLI ===")
     print("Enter commands below")
     print("Type 'q' to quit\n")
+
+    # Initial state
+    X, y = make_binary_dataset(T, G, svm_samples)
+    svm.fit(X, y)
+    w, b = svm.get_line_coefficients()
+    visual.update(X, y, w, b, T_mean, G_mean)
 
     while True:
         try:
@@ -70,42 +112,23 @@ def main():
             
             cmd, data = parse_user_input(user_input)
 
-            if cmd == "sample":
-                num_samples = (int)(data)
+            if cmd == "update":
+                G_mean = update_generator_mean()
 
-                T_new = np.atleast_2d(T.sample(num_samples))
-                G_new = np.atleast_2d(G.sample(num_samples))
-                
-                T_samples = np.vstack([T_samples, T_new])
-                G_samples = np.vstack([G_samples, G_new])
-
-                X = np.vstack([T_samples, G_samples])
-                y = np.hstack([
-                    np.ones(T_samples.shape[0]),
-                    -np.ones(G_samples.shape[0])
-                ])
-                
+            elif cmd == "reset":
+                visual.clear()
+                X, y = make_binary_dataset(T, G, svm_samples)
                 svm.fit(X, y)
                 w, b = svm.get_line_coefficients()
-                
                 visual.update(X, y, w, b, T_mean, G_mean)
-                
-            if cmd == "reset":
-                T_samples = np.empty((0, 2))
-                G_samples = np.empty((0, 2))
-
-                visual.clear()
-                
-
-            # Echo
-            print(cmd)
+            else:
+                print(cmd) # Echo
 
         except KeyboardInterrupt:
             print("\n[INFO] Interrupted. Type 'q' to quit.")
         except EOFError:
             print("\n[INFO] EOF received. Exiting.")
             break
-
 
 if __name__ == "__main__":
     main()
