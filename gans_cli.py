@@ -3,7 +3,7 @@ import numpy as np
 import shlex
 from gaussian2d import Gaussian2D # For generator and true dist
 from svm2d import LinearSVM2D   # For discriminator
-from visualizer import Visualizer
+from visualizer_web import Visualizer
 
 # CLI input
 def parse_user_input(user_input):
@@ -39,7 +39,7 @@ def main():
     # Parameters
     T_mean = [-5, -5] # True dist. mean
     G_mean = [5, 5] # Generator mean
-    cov = [[10, 0], [0, 10]] # Shared covariance
+    cov = [[15, 0], [0, 15]] # Shared covariance
 
     T = Gaussian2D(mean=T_mean, cov=cov) # True distribution
     G = Gaussian2D(mean=G_mean, cov=cov) # Generator

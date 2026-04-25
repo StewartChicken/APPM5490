@@ -84,6 +84,21 @@ class Visualizer:
         y_min = -20
         y_max = 20
 
+        # --- Ideal separator (halfway between means, perpendicular to mean vector) ---
+        if mean_pos is not None and mean_neg is not None:
+            mid = (mean_pos + mean_neg) / 2
+            direction = mean_pos - mean_neg  # vector between means
+            if not np.isclose(direction[1], 0):
+                # perpendicular slope: -dx/dy
+                x_vals = np.linspace(x_min, x_max, 200)
+                y_vals = mid[1] - (direction[0] / direction[1]) * (x_vals - mid[0])
+                self.ax.plot(x_vals, y_vals, linestyle="--", linewidth=1,
+                             color=(0.5, 0.5, 0.5, 0.5), label="ideal separator")
+            else:
+                # perpendicular to a horizontal vector → vertical line
+                self.ax.plot([mid[0], mid[0]], [y_min, y_max], linestyle="--",
+                             linewidth=1, color=(0.5, 0.5, 0.5, 0.5), label="ideal separator")
+
         # --- Decision boundary ---
         if not np.isclose(w[1], 0):
             x_vals = np.linspace(x_min, x_max, 200)
